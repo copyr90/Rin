@@ -156,11 +156,9 @@ export function FeedService() {
                         tags: t.Array(t.String())
                     })
                 })
-                .get('/:id', async ({ uid, admin, set, headers, params: { id } }) => {
+               .get('/:id', async ({ uid, admin, set, headers, params: { id } }) => {
                     const id_num = parseInt(id);
-                    const cache = PublicCache();
-                    const cacheKey = `feed_${id}`;
-                    const feed = await cache.getOrSet(cacheKey, () => (db.query.feeds.findFirst({
+                    const feed = await db.query.feeds.findFirst({
                         where: or(eq(feeds.id, id_num), eq(feeds.alias, id)),
                         with: {
                             hashtags: {
@@ -174,7 +172,7 @@ export function FeedService() {
                                 columns: { id: true, username: true, avatar: true }
                             }
                         }
-                    })));
+                    });
                     if (!feed) {
                         set.status = 404;
                         return 'Not found';
@@ -437,7 +435,6 @@ export function FeedService() {
         )
         .get('/search/:keyword', async ({ admin, params: { keyword }, query: { page, limit } }) => {
             keyword = decodeURI(keyword);
-            const cache = PublicCache();
             const page_num = (page ? page > 0 ? page : 1 : 1) - 1;
             const limit_num = limit ? +limit > 50 ? 50 : +limit : 20;
             if (keyword === undefined || keyword.trim().length === 0) {
@@ -447,13 +444,12 @@ export function FeedService() {
                     hasNext: false
                 }
             }
-            const cacheKey = `search_${keyword}`;
             const searchKeyword = `%${keyword}%`;
             const whereClause = or(like(feeds.title, searchKeyword),
-                    like(feeds.content, searchKeyword),
+                like(feeds.content, searchKeyword),
                 like(feeds.summary, searchKeyword),
                 like(feeds.alias, searchKeyword));
-            const feed_list = (await cache.getOrSet(cacheKey, () => db.query.feeds.findMany({
+            const feed_list = (await db.query.feeds.findMany({
                 where: admin ? whereClause : and(whereClause, eq(feeds.draft, 0)),
                 columns: admin ? undefined : {
                     draft: false,
@@ -472,7 +468,7 @@ export function FeedService() {
                     }
                 },
                 orderBy: [desc(feeds.createdAt), desc(feeds.updatedAt)],
-            }))).map(({ content, hashtags, summary, ...other }) => {
+            })).map(({ content, hashtags, summary, ...other }) => {
                 return {
                     summary: summary.length > 0 ? summary : content.length > 100 ? content.slice(0, 100) : content,
                     hashtags: hashtags.map(({ hashtag }) => hashtag),
