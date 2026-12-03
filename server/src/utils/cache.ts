@@ -28,11 +28,13 @@ export class CacheImpl {
         this.cacheUrl = this.env.S3_ACCESS_HOST + slash + path.join(this.env.S3_CACHE_FOLDER || 'cache', `${type}.json`);
     }
 
-    async load() {
-        console.log('Cache load', this.cacheUrl);
+   async load() {
+        const url = `${this.cacheUrl}?t=${Date.now()}`;
+        console.log('Cache load', url);
         try {
-            const response = await fetch(new Request(this.cacheUrl))
-            const data = await response.json<any>()
+            const response = await fetch(new Request(url));
+            const data = await response.json<any>();
+            this.cache.clear();
             for (let key in data) {
                 this.cache.set(key, data[key]);
             }
@@ -114,6 +116,9 @@ export class CacheImpl {
     }
 
     async deletePrefix(prefix: string) {
+        if (!this.loaded) {
+            await this.load();
+        }
         for (let key of this.cache.keys()) {
             console.log('Cache key', key);
             if (key.startsWith(prefix)) {
@@ -123,7 +128,11 @@ export class CacheImpl {
         }
         await this.save();
     }
+
     async deleteSuffix(suffix: string) {
+        if (!this.loaded) {
+            await this.load();
+        }
         for (let key of this.cache.keys()) {
             console.log("Cache key", key);
             if (key.endsWith(suffix)) {
@@ -139,7 +148,7 @@ export class CacheImpl {
     }
 
     async save() {
-        const cacheKey = path.join(this.env.S3_CACHE_FOLDER, `${this.type}.json`);
+        const cacheKey = path.join(this.env.S3_CACHE_FOLDER || 'cache', `${this.type}.json`);
         await this.s3.send(new PutObjectCommand({
             Bucket: this.env.S3_BUCKET,
             Key: cacheKey,
@@ -147,7 +156,7 @@ export class CacheImpl {
         })).then(() => {
             console.log('Cache saved');
         }).catch((e: any) => {
-            console.error('Cache save failed')
+            console.error('Cache save failed');
             console.error(e.message);
         });
     }
