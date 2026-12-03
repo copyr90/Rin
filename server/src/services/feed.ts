@@ -157,9 +157,9 @@ export function FeedService() {
                     })
                 })
                .get('/:id', async ({ uid, admin, set, headers, params: { id } }) => {
-                    const id_num = parseInt(id);
+                    const isNumericId = /^\d+$/.test(id);
                     const feed = await db.query.feeds.findFirst({
-                        where: or(eq(feeds.id, id_num), eq(feeds.alias, id)),
+                        where: isNumericId ? or(eq(feeds.id, Number(id)), eq(feeds.alias, id)) : eq(feeds.alias, id),
                         with: {
                             hashtags: {
                                 columns: {},
@@ -215,7 +215,7 @@ export function FeedService() {
                 })
                 .get("/adjacent/:id", async ({ set, params: { id } }) => {
                     let id_num: number;
-                    if (isNaN(parseInt(id))) {
+                    if (!/^\d+$/.test(id)) {
                         const aliasRecord = await db
                             .select({ id: feeds.id })
                             .from(feeds)
@@ -239,94 +239,72 @@ export function FeedService() {
                     }
                     const created_at = feed.createdAt;
 
-                    const cache = PublicCache();
-                    function formatAndCacheData(
-                        feed: any,
-                        feedDirection: "previous_feed" | "next_feed",
-                    ) {
-                        if (feed) {
-                            const hashtags_flatten = feed.hashtags.map((f: any) => f.hashtag);
-                            const summary =
-                                feed.summary.length > 0
-                                    ? feed.summary
-                                    : feed.content.length > 50
-                                        ? feed.content.slice(0, 50)
-                                        : feed.content;
-                            // NOTE: feed.id is adjacent feed, id_num is current feed id
-                            const cacheKey = `${feed.id}_${feedDirection}_${id_num}`;
-                            const cacheData = {
+                    // const cache = PublicCache();
+                   function formatFeedData(feed: any) {
+                        if (!feed) return null;
+                        const hashtags_flatten = feed.hashtags.map((f: any) => f.hashtag);
+                        const summary =
+                            feed.summary.length > 0
+                                ? feed.summary
+                                : feed.content.length > 50
+                                    ? feed.content.slice(0, 50)
+                                    : feed.content;
+                        return {
                             id: feed.id,
                             title: feed.title,
                             summary: summary,
                             hashtags: hashtags_flatten,
                             createdAt: feed.createdAt,
                             updatedAt: feed.updatedAt,
-                            };
-                            cache.set(cacheKey, cacheData);
-                            return cacheData;
-                        }
-                        return null;
+                        };
                     }
+
                     const getPreviousFeed = async () => {
-                        // It should return an array with only one data item
-                        const previousFeedCached = await cache.getBySuffix(
-                            `previous_feed_${id_num}`,
-                        );
-                        if (previousFeedCached && previousFeedCached.length > 0) {
-                            return previousFeedCached[0];
-                        } else {
-                            const tempPreviousFeed = await db.query.feeds.findFirst({
-                                where: and(
-                                    and(eq(feeds.draft, 0), eq(feeds.listed, 1)),
-                                    lt(feeds.createdAt, created_at),
-                                ),
-                                orderBy: [desc(feeds.createdAt)],
-                                with: {
-                                    hashtags: {
-                                        columns: {},
-                                        with: {
-                                            hashtag: {
-                                                columns: { id: true, name: true },
-                                            },
+                        const tempPreviousFeed = await db.query.feeds.findFirst({
+                            where: and(
+                                and(eq(feeds.draft, 0), eq(feeds.listed, 1)),
+                                lt(feeds.createdAt, created_at),
+                            ),
+                            orderBy: [desc(feeds.createdAt)],
+                            with: {
+                                hashtags: {
+                                    columns: {},
+                                    with: {
+                                        hashtag: {
+                                            columns: { id: true, name: true },
                                         },
                                     },
-                                    user: {
-                                        columns: { id: true, username: true, avatar: true },
-                                    },
                                 },
-                            });
-                            return formatAndCacheData(tempPreviousFeed, "previous_feed");
-                        }
+                                user: {
+                                    columns: { id: true, username: true, avatar: true },
+                                },
+                            },
+                        });
+                        return formatFeedData(tempPreviousFeed);
                     };
+
                     const getNextFeed = async () => {
-                        const nextFeedCached = await cache.getBySuffix(
-                            `next_feed_${id_num}`,
-                        );
-                        if (nextFeedCached && nextFeedCached.length > 0) {
-                            return nextFeedCached[0];
-                        } else {
-                            const tempNextFeed = await db.query.feeds.findFirst({
-                                where: and(
-                                    and(eq(feeds.draft, 0), eq(feeds.listed, 1)),
-                                    gt(feeds.createdAt, created_at),
-                                ),
-                                orderBy: [asc(feeds.createdAt)],
-                                with: {
-                                    hashtags: {
-                                        columns: {},
-                                        with: {
-                                            hashtag: {
-                                                columns: { id: true, name: true },
-                                            },
+                        const tempNextFeed = await db.query.feeds.findFirst({
+                            where: and(
+                                and(eq(feeds.draft, 0), eq(feeds.listed, 1)),
+                                gt(feeds.createdAt, created_at),
+                            ),
+                            orderBy: [asc(feeds.createdAt)],
+                            with: {
+                                hashtags: {
+                                    columns: {},
+                                    with: {
+                                        hashtag: {
+                                            columns: { id: true, name: true },
                                         },
                                     },
-                                    user: {
-                                        columns: { id: true, username: true, avatar: true },
-                                    },
                                 },
-                            });
-                            return formatAndCacheData(tempNextFeed, "next_feed");
-                        }
+                                user: {
+                                    columns: { id: true, username: true, avatar: true },
+                                },
+                            },
+                        });
+                        return formatFeedData(tempNextFeed);
                     };
 
                     const [previousFeed, nextFeed] = await Promise.all([
