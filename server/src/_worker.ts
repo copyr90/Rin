@@ -27,6 +27,12 @@ export default {
             Container.set("client.config", new CacheImpl("client.config"));
         }
 
+        const url = new URL(request.url);
+        if (url.pathname === '/user/github/callback' && url.searchParams.has('iss')) {
+            url.searchParams.delete('iss');
+            request = new Request(url.toString(), request);
+        }
+        
         return await new Elysia({ aot: false })
             .use(app())
             .handle(request)
