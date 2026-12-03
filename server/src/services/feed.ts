@@ -21,14 +21,14 @@ export function FeedService() {
                         set.status = 403;
                         return 'Permission denied';
                     }
-                    const cache = PublicCache();
+                    // const cache = PublicCache();
                     const page_num = (page ? page > 0 ? page : 1 : 1) - 1;
                     const limit_num = limit ? +limit > 50 ? 50 : +limit : 20;
-                    const cacheKey = `feeds_${type}_${page_num}_${limit_num}`;
-                    const cached = await cache.get(cacheKey);
-                    if (cached) {
-                        return cached;
-                    }
+                    // const cacheKey = `feeds_${type}_${page_num}_${limit_num}`;
+                    // const cached = await cache.get(cacheKey);
+                    // if (cached) {
+                    //     return cached;
+                    // }
                     const where = type === 'draft' ? eq(feeds.draft, 1) : type === 'unlisted' ? and(eq(feeds.draft, 0), eq(feeds.listed, 0)) : and(eq(feeds.draft, 0), eq(feeds.listed, 1));
                     const size = await db.select({ count: count() }).from(feeds).where(where);
                     if (size[0].count === 0) {
@@ -79,8 +79,8 @@ export function FeedService() {
                         data: feed_list,
                         hasNext
                     }
-                    if (type === undefined || type === 'normal' || type === '')
-                        await cache.set(cacheKey, data);
+                    // if (type === undefined || type === 'normal' || type === '')
+                    //     await cache.set(cacheKey, data);
                     return data
                 }, {
                     query: t.Object({
